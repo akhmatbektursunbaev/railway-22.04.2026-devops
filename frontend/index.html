@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Task Manager | 230104029</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Segoe UI', Tahoma, sans-serif;
+            background: #f0f2f5;
+            min-height: 100vh;
+            padding: 24px 16px;
+        }
+        .container { max-width: 580px; margin: 0 auto; }
+        header {
+            background: linear-gradient(135deg, #2563eb, #1e40af);
+            color: white;
+            padding: 24px;
+            border-radius: 14px;
+            margin-bottom: 20px;
+            text-align: center;
+        }
+        header h1 { font-size: 1.9rem; margin-bottom: 6px; }
+        header p { opacity: 0.85; font-size: 0.9rem; letter-spacing: 0.5px; }
+        .card {
+            background: white;
+            border-radius: 14px;
+            padding: 22px;
+            margin-bottom: 18px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.07);
+        }
+        .section-title {
+            font-size: 0.95rem;
+            font-weight: 700;
+            color: #374151;
+            margin-bottom: 14px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        .add-form { display: flex; gap: 10px; }
+        .add-form input {
+            flex: 1;
+            padding: 11px 14px;
+            border: 2px solid #e5e7eb;
+            border-radius: 9px;
+            font-size: 0.95rem;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+        .add-form input:focus { border-color: #2563eb; }
+        .btn {
+            padding: 11px 22px;
+            border: none;
+            border-radius: 9px;
+            cursor: pointer;
+            font-size: 0.9rem;
+            font-weight: 600;
+            transition: all 0.15s;
+        }
+        .btn-primary { background: #2563eb; color: white; }
+        .btn-primary:hover { background: #1d4ed8; transform: translateY(-1px); }
+        .btn-danger {
+            background: #fee2e2;
+            color: #dc2626;
+            padding: 6px 13px;
+            font-size: 0.8rem;
+        }
+        .btn-danger:hover { background: #fecaca; }
+        .task-list { list-style: none; }
+        .task-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 13px 0;
+            border-bottom: 1px solid #f3f4f6;
+        }
+        .task-item:last-child { border-bottom: none; }
+        .task-title { color: #1f2937; font-size: 0.95rem; }
+        .task-id { color: #9ca3af; font-size: 0.75rem; margin-top: 2px; }
+        .empty { text-align: center; color: #9ca3af; padding: 24px; font-size: 0.9rem; }
+        .status-bar {
+            text-align: center;
+            font-size: 0.85rem;
+            color: #6b7280;
+            min-height: 24px;
+            transition: all 0.3s;
+        }
+        .status-bar.success { color: #16a34a; }
+        .status-bar.error { color: #dc2626; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <header>
+        <h1>📋 Task Manager</h1>
+        <p>Ahmatbek &nbsp;·&nbsp; Student ID: 230104029</p>
+    </header>
+
+    <div class="card">
+        <p class="section-title">➕ Добавить задачу</p>
+        <div class="add-form">
+            <input type="text" id="taskInput" placeholder="Введите название задачи..." />
+            <button class="btn btn-primary" onclick="addTask()">Добавить</button>
+        </div>
+    </div>
+
+    <div class="card">
+        <p class="section-title">📌 Список задач</p>
+        <ul class="task-list" id="taskList">
+            <li class="empty">Загрузка...</li>
+        </ul>
+    </div>
+
+    <p class="status-bar" id="statusBar"></p>
+</div>
+
+<script src="config.js"></script>
+<script>
+    const API = (window.API_URL || '').replace(/\/$/, '');
+
+    async function loadTasks() {
+        try {
+            const res = await fetch(`${API}/api/data`);
+            const tasks = await res.json();
+            renderTasks(tasks);
+        } catch (e) {
+            document.getElementById('taskList').innerHTML =
+                '<li class="empty">⚠️ Ошибка подключения к серверу</li>';
+        }
+    }
+
+    function renderTasks(tasks) {
+        const list = document.getElementById('taskList');
+        if (!tasks.length) {
+            list.innerHTML = '<li class="empty">Задач пока нет. Добавьте первую!</li>';
+            return;
+        }
+        list.innerHTML = tasks.map(t => `
+            <li class="task-item">
+                <div>
+                    <div class="task-title">${escapeHtml(t.title)}</div>
+                    <div class="task-id">#${t.id}</div>
+                </div>
+                <button class="btn btn-danger" onclick="deleteTask(${t.id})">🗑 Удалить</button>
+            </li>
+        `).join('');
+    }
+
+    async function addTask() {
+        const input = document.getElementById('taskInput');
+        const title = input.value.trim();
+        if (!title) return;
+        try {
+            const res = await fetch(`${API}/api/data`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ title })
+            });
+            if (!res.ok) throw new Error();
+            input.value = '';
+            await loadTasks();
+            setStatus('✓ Задача добавлена', 'success');
+        } catch (e) {
+            setStatus('✗ Ошибка при добавлении', 'error');
+        }
+    }
+
+    async function deleteTask(id) {
+        try {
+            const res = await fetch(`${API}/api/data/${id}`, { method: 'DELETE' });
+            if (!res.ok) throw new Error();
+            await loadTasks();
+            setStatus('✓ Задача удалена', 'success');
+        } catch (e) {
+            setStatus('✗ Ошибка при удалении', 'error');
+        }
+    }
+
+    function escapeHtml(str) {
+        return str
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;');
+    }
+
+    function setStatus(msg, type) {
+        const el = document.getElementById('statusBar');
+        el.textContent = msg;
+        el.className = 'status-bar ' + type;
+        setTimeout(() => { el.textContent = ''; el.className = 'status-bar'; }, 3000);
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        document.getElementById('taskInput').addEventListener('keypress', e => {
+            if (e.key === 'Enter') addTask();
+        });
+        loadTasks();
+    });
+</script>
+</body>
+</html>
